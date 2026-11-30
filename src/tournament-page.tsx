@@ -26,6 +26,7 @@ const defaults: Preferences = {
 
 const statusLabels = { ACTIVE: "Active", DROPPED: "Dropped", DISQUALIFIED: "Disqualified", UNKNOWN: "Unknown" };
 const viewOfRound = (round: NumberedRound) => `round-${round.roundNumber}`;
+const roundTitle = (round: NumberedRound) => round.elimination ? round.label ?? `Round ${round.roundNumber}` : `Round ${round.roundNumber}`;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 const byName = (a: Player, b: Player) => collator.compare(a.displayName, b.displayName) || collator.compare(a.eventCode ?? "", b.eventCode ?? "");
 
@@ -167,7 +168,7 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
   }, [ordered]);
 
   return <section aria-labelledby={headingId} className="view-section">
-    <h2 id={headingId} className="view-title">Round {round.roundNumber}</h2>
+    <h2 id={headingId} className="view-title">{roundTitle(round)}</h2>
     <PlayerSearch value={preferences.search} onChange={(search) => change({ search })} pairings
       hasDuplicates={containsDuplicateName(round.pairings.flatMap(pairedPlayerIds).map((id) => players.get(id)), preferences.search)} />
     <div className="view-controls round-controls">
@@ -186,7 +187,7 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
     {!ordered.length ? <p className="empty-state" role="status">{!round.pairings.length
       ? "No pairings have been published for this round." : preferences.search.trim()
         ? "No matching pairings." : "No incomplete tables in this round."}</p> :
-      <ul className="item-list pairing-list" aria-label={`Round ${round.roundNumber} pairings`}>
+      <ul className="item-list pairing-list" aria-label={`${roundTitle(round)} pairings`}>
         {ordered.map((pairing) => {
           const { player1Id, player2Id, result: { outcome } } = pairing;
           const bye = outcome === "BYE" && !player2Id;
@@ -212,6 +213,7 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
 
 function StandingsView({ division, players }: { division: Division; players: Map<string, Player> }) {
   const groups = division.finalStandings?.filter(({ placements }) => placements.length) ?? [];
+  const didNotFinish = division.finalStandings?.flatMap((group) => group.didNotFinish ?? []) ?? [];
   return <section className="view-section">
     <h2 className="view-title">Final standings</h2>
     {groups.map(({ placements }, index) => <table className="standings-table" key={index}>
@@ -224,6 +226,12 @@ function StandingsView({ division, players }: { division: Division; players: Map
           <tr key={playerId}><td>{place}</td><td><PlayerName player={players.get(playerId)} /></td></tr>)}
       </tbody>
     </table>)}
+    {didNotFinish.length > 0 && <table className="standings-table">
+      <caption>Did not finish (DNF)</caption>
+      <thead><tr><th scope="col">Player</th></tr></thead>
+      <tbody>{didNotFinish.map((playerId) =>
+        <tr key={playerId}><td><PlayerName player={players.get(playerId)} /></td></tr>)}</tbody>
+    </table>}
   </section>;
 }
 
@@ -275,14 +283,17 @@ export function TournamentPage({ event }: { event: Event }) {
   const contents = <Tabs.Root value={view} onValueChange={(next) => change({ view: next })}>
     <Tabs.List className="round-tabs" aria-label="Roster, rounds and standings">
       <Tabs.Trigger value="roster">Roster</Tabs.Trigger>
-      {rounds.map((item) => <Tabs.Trigger value={viewOfRound(item)} key={item.id} aria-label={`Round ${item.roundNumber}`}>
-        {item.roundNumber}
+      {rounds.map((item) => <Tabs.Trigger value={viewOfRound(item)} key={item.id}
+        aria-label={item.elimination && item.elimination !== "ROUND" ? `Round ${item.roundNumber}, ${roundTitle(item)}` : roundTitle(item)}>
+        {item.elimination && item.elimination !== "ROUND" ? `${item.roundNumber} · ${roundTitle(item)}` : item.roundNumber}
       </Tabs.Trigger>)}
       {standings && <Tabs.Trigger value="standings">Standings</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="roster">
       {view === "roster" && <RosterView roster={event.roster} division={division} preferences={preferences} change={change} onPin={togglePin} />}
     </Tabs.Content>
+    {/* Keep the active RoundView mounted when a live update advances it. */}
+    {rounds.filter((item) => item !== round).map((item) => <Tabs.Content key={item.id} value={viewOfRound(item)} />)}
     {round && <Tabs.Content value={view}>
       <RoundView round={round} rounds={rounds} players={players} preferences={preferences} change={change} onPin={togglePin} />
     </Tabs.Content>}
@@ -294,6 +305,7 @@ export function TournamentPage({ event }: { event: Event }) {
       <Tabs.List className="division-tabs" aria-label="Divisions">
         {divisions.map(({ id, label }) => <Tabs.Trigger value={id} key={id}>{label}</Tabs.Trigger>)}
       </Tabs.List>
+      {divisions.filter(({ id }) => id !== division.id).map(({ id }) => <Tabs.Content key={id} value={id} />)}
       <Tabs.Content value={division.id}>{contents}</Tabs.Content>
     </Tabs.Root> : contents}
     <footer className="view-footer">

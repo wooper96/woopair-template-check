@@ -9,6 +9,15 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def revision_number(document):
+    if "revisionNumber" not in document:
+        return None
+    number = document["revisionNumber"]
+    if type(number) not in (int, float) or not 1 <= number <= 2**53 - 1 or number % 1 != 0:
+        raise ValueError(f"Invalid tournament revision number for {document['id']}")
+    return number
+
+
 def copy_file(source, target):
     if source.resolve() != source:
         raise ValueError(f"Website input must not be a symbolic link: {source.name}")
@@ -44,6 +53,11 @@ def package_site(destination):
         event = read_json(source / path)
         if event["schemaVersion"] != 1 or event["id"] != event_id or event["revision"] != revision:
             raise ValueError(f"Index and tournament revisions disagree for {event_id}")
+        if revision_number(entry) != revision_number(event):
+            raise ValueError(f"Index and tournament revision numbers disagree for {event_id}")
+        phase = entry.get("phase")
+        if phase not in ("SETUP", "LIVE", "COMPLETED") or event.get("phase") != phase:
+            raise ValueError(f"Invalid or mismatched tournament phase for {event_id}")
         data_files.append(path)
 
     build = source / "dist"

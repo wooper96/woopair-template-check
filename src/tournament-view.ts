@@ -22,7 +22,7 @@ export function numberedRounds(division: Division | undefined): NumberedRound[] 
 }
 
 export function hasStandings(division: Division | undefined) {
-  return Boolean(division?.finalStandings?.some(({ placements }) => placements.length));
+  return Boolean(division?.finalStandings?.some(({ placements, didNotFinish }) => placements.length || didNotFinish?.length));
 }
 
 export type PlayerRecord = { wins: number; losses: number; ties: number };

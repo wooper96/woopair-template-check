@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit",
+    "test": "node --test --test-isolation=none tests/pages-deployment.test.cjs",
     "build": "vite build"
   },
   "dependencies": {
